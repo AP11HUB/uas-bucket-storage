@@ -259,6 +259,32 @@
       saveState();
     }
 
+    function deleteFolder(event, bucketName, folderPath) {
+      event.stopPropagation();
+      const targetBucket = state.buckets.find(b => b.name === bucketName);
+      if (!targetBucket) return;
+
+      const folderName = getFolderBaseName(folderPath);
+      if (!confirm(`Yakin ingin menghapus folder "${folderName}" beserta subfolder dan file di dalamnya?`)) return;
+
+      targetBucket.folders = targetBucket.folders.filter(
+        f => f.path !== folderPath && !f.path.startsWith(`${folderPath}/`)
+      );
+      targetBucket.files = targetBucket.files.filter(
+        f => f.folder !== folderPath && !f.folder.startsWith(`${folderPath}/`)
+      );
+
+      if (
+        state.activeBucket === bucketName &&
+        state.activeFolder &&
+        (state.activeFolder === folderPath || state.activeFolder.startsWith(`${folderPath}/`))
+      ) {
+        state.activeFolder = getParentPath(folderPath);
+      }
+
+      saveState();
+    }
+
     function handleFiles(fileList) {
       if (!state.activeBucket) return alert('Pilih bucket terlebih dahulu!');
       const allowed = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
@@ -383,7 +409,10 @@
                   <p class="text-xs text-gray-400">Folder • Lokasi: <strong>${fld.lokasi}</strong></p>
                 </div>
               </div>
-              <span class="text-xs text-gray-500 ml-3">${fld.itemCount} item</span>
+              <div class="flex items-center gap-3 ml-3">
+                <span class="text-xs text-gray-500">${fld.itemCount} item</span>
+                <button onclick="deleteFolder(event, '${fld.bucketName}', '${fld.path}')" class="text-xs text-red-500 hover:underline">Hapus</button>
+              </div>
             </div>
           `;
         });
@@ -460,7 +489,10 @@
               <span class="text-amber-500 text-lg">📁</span>
               <span class="text-sm font-medium text-gray-800">${displayName}</span>
             </div>
-            <span class="text-xs text-gray-400">${count} item</span>
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-gray-400">${count} item</span>
+              <button onclick="deleteFolder(event, '${bucket.name}', '${fld.path}')" class="text-xs text-red-500 hover:underline">Hapus</button>
+            </div>
           </div>
         `;
       });
