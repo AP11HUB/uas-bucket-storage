@@ -111,8 +111,8 @@
         folders: [
           { path: 'Data_Mahasiswa' },
           { path: 'Data_Nilai' },
-          { path: 'Data_Nilai/Kartu_Rencana_Studi' },
-          { path: 'Data_Nilai/Transkrip_Nilai' }
+          { path: 'Kartu_Rencana_Studi' },
+          { path: 'Transkrip_Nilai' }
         ],
         files: []
       },
@@ -154,7 +154,7 @@
       }
     ];
 
-    let state = JSON.parse(localStorage.getItem('cloud_bucket_data_v2'));
+    let state = JSON.parse(localStorage.getItem('cloud_bucket_data'));
 
     if (!state || !Array.isArray(state.buckets) || state.buckets.length === 0) {
       state = {
@@ -164,14 +164,13 @@
       };
     }
 
-    // Normalisasi struktur folder jika masih format string lama
     state.buckets.forEach(b => {
       b.folders = (b.folders || []).map(f => typeof f === 'string' ? { path: f } : f);
       b.files = b.files || [];
     });
 
     function saveState() {
-      localStorage.setItem('cloud_bucket_data_v2', JSON.stringify(state));
+      localStorage.setItem('cloud_bucket_data', JSON.stringify(state));
       renderAll();
     }
 
@@ -329,7 +328,6 @@
       const contentArea = document.getElementById('contentArea');
       const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
 
-      // Mode Pencarian Lintas Semua Bucket, Folder, & Subfolder
       if (keyword) {
         breadcrumb.innerHTML = `<span>Hasil Pencarian: "${keyword}"</span>`;
         dropTarget.innerText = bucket
@@ -420,7 +418,6 @@
         return;
       }
 
-      // Breadcrumb Multi-Level
       if (state.activeFolder) {
         const parts = state.activeFolder.split('/');
         let bcHtml = `<button onclick="selectFolder(null)" class="hover:underline">${bucket.name}</button>`;
@@ -441,7 +438,6 @@
         dropTarget.innerText = `${bucket.name}/`;
       }
 
-      // Subfolder & File pada Lokasi Aktif
       const currentParent = state.activeFolder || null;
       const foldersToShow = bucket.folders.filter(f => getParentPath(f.path) === currentParent);
       const currentLocation = state.activeFolder || 'root';
