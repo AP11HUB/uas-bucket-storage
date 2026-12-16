@@ -249,14 +249,28 @@
       const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
 
       // Mode Pencarian Lintas Semua Bucket & Folder
+     // Mode Pencarian Folder & File Lintas Semua Bucket
       if (keyword) {
         breadcrumb.innerHTML = `<span>Hasil Pencarian: "${keyword}"</span>`;
         dropTarget.innerText = bucket
           ? (state.activeFolder ? `${bucket.name}/${state.activeFolder}/` : `${bucket.name}/`)
           : '-';
 
+        const matchedFolders = [];
         const matchedFiles = [];
+
         state.buckets.forEach(b => {
+          b.folders.forEach(folderName => {
+            if (folderName.toLowerCase().includes(keyword)) {
+              const itemCount = b.files.filter(f => f.folder === folderName).length;
+              matchedFolders.push({
+                name: folderName,
+                bucketName: b.name,
+                itemCount
+              });
+            }
+          });
+
           b.files.forEach(f => {
             if (f.name.toLowerCase().includes(keyword)) {
               matchedFiles.push({
@@ -267,13 +281,34 @@
           });
         });
 
-        if (matchedFiles.length === 0) {
-          contentArea.innerHTML = `<div class="h-full flex items-center justify-center text-sm text-gray-400">Tidak ditemukan file dengan kata kunci "${keyword}".</div>`;
+        const totalResults = matchedFolders.length + matchedFiles.length;
+
+        if (totalResults === 0) {
+          contentArea.innerHTML = `<div class="h-full flex items-center justify-center text-sm text-gray-400">Tidak ditemukan folder atau file dengan kata kunci "${keyword}".</div>`;
           return;
         }
 
-        let html = `<div class="text-xs text-gray-500 mb-3">Ditemukan <strong>${matchedFiles.length}</strong> file untuk kata kunci "<strong>${keyword}</strong>":</div>`;
+        let html = `<div class="text-xs text-gray-500 mb-3">Ditemukan <strong>${totalResults}</strong> hasil (${matchedFolders.length} folder, ${matchedFiles.length} file) untuk kata kunci "<strong>${keyword}</strong>":</div>`;
         html += `<div class="space-y-2">`;
+
+        // Tampilkan Folder yang cocok
+        matchedFolders.forEach(fld => {
+          html += `
+            <div onclick="selectBucket('${fld.bucketName}'); setTimeout(() => selectFolder('${fld.name}'), 0);"
+              class="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-md hover:border-[#136f50] cursor-pointer transition">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="text-amber-500 text-lg">📁</span>
+                <div class="truncate">
+                  <p class="text-sm font-medium text-gray-800 truncate">${fld.name}</p>
+                  <p class="text-xs text-gray-400">Folder • Lokasi: <strong>${fld.bucketName}/</strong></p>
+                </div>
+              </div>
+              <span class="text-xs text-gray-500 ml-3">${fld.itemCount} item</span>
+            </div>
+          `;
+        });
+
+        // Tampilkan File yang cocok
         matchedFiles.forEach(f => {
           const lokasi = f.folder === 'root' ? `${f.bucketName}/` : `${f.bucketName}/${f.folder}/`;
           html += `
@@ -291,12 +326,11 @@
             </div>
           `;
         });
+
         html += `</div>`;
         contentArea.innerHTML = html;
         return;
       }
-
-      if (!bucket) {
         breadcrumb.innerHTML = `<span>Tidak ada bucket aktif</span>`;
         dropTarget.innerText = '-';
         contentArea.innerHTML = `<div class="h-full flex items-center justify-center text-sm text-gray-400">Silakan buat bucket baru di panel kiri.</div>`;
