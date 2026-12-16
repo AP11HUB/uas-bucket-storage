@@ -248,6 +248,54 @@
       const contentArea = document.getElementById('contentArea');
       const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
 
+      // Mode Pencarian Lintas Semua Bucket & Folder
+      if (keyword) {
+        breadcrumb.innerHTML = `<span>Hasil Pencarian: "${keyword}"</span>`;
+        dropTarget.innerText = bucket
+          ? (state.activeFolder ? `${bucket.name}/${state.activeFolder}/` : `${bucket.name}/`)
+          : '-';
+
+        const matchedFiles = [];
+        state.buckets.forEach(b => {
+          b.files.forEach(f => {
+            if (f.name.toLowerCase().includes(keyword)) {
+              matchedFiles.push({
+                ...f,
+                bucketName: b.name
+              });
+            }
+          });
+        });
+
+        if (matchedFiles.length === 0) {
+          contentArea.innerHTML = `<div class="h-full flex items-center justify-center text-sm text-gray-400">Tidak ditemukan file dengan kata kunci "${keyword}".</div>`;
+          return;
+        }
+
+        let html = `<div class="text-xs text-gray-500 mb-3">Ditemukan <strong>${matchedFiles.length}</strong> file untuk kata kunci "<strong>${keyword}</strong>":</div>`;
+        html += `<div class="space-y-2">`;
+        matchedFiles.forEach(f => {
+          const lokasi = f.folder === 'root' ? `${f.bucketName}/` : `${f.bucketName}/${f.folder}/`;
+          html += `
+            <div class="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-md">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-50 text-[#136f50] border border-emerald-200">${f.type}</span>
+                <div class="truncate">
+                  <p class="text-sm font-medium text-gray-800 truncate">${f.name}</p>
+                  <p class="text-xs text-gray-400">
+                    ${formatBytes(f.size)} • ${f.uploadedAt} • Lokasi: <strong>${lokasi}</strong>
+                  </p>
+                </div>
+              </div>
+              <button onclick="deleteFileFromBucket('${f.bucketName}', ${f.id})" class="text-xs text-red-500 hover:underline ml-3">Hapus</button>
+            </div>
+          `;
+        });
+        html += `</div>`;
+        contentArea.innerHTML = html;
+        return;
+      }
+
       if (!bucket) {
         breadcrumb.innerHTML = `<span>Tidak ada bucket aktif</span>`;
         dropTarget.innerText = '-';
@@ -255,7 +303,6 @@
         return;
       }
 
-      // Breadcrumb & Target Upload
       if (state.activeFolder) {
         breadcrumb.innerHTML = `
           <button onclick="selectFolder(null)" class="hover:underline">${bucket.name}</button>
@@ -268,26 +315,6 @@
         dropTarget.innerText = `${bucket.name}/`;
       }
 
-      let html = '';
-
-      // Mode Pencarian Global di dalam Bucket Aktif
-      if (keyword) {
-        const matchedFiles = bucket.files.filter(f => f.name.toLowerCase().includes(keyword));
-        if (matchedFiles.length === 0) {
-          contentArea.innerHTML = `<div class="h-full flex items-center justify-center text-sm text-gray-400">Tidak ditemukan file dengan kata kunci "${keyword}".</div>`;
-          return;
-        }
-        html += `<div class="text-xs text-gray-500 mb-3">Hasil pencarian untuk "<strong>${keyword}</strong>" (${matchedFiles.length} file):</div>`;
-        html += `<div class="space-y-2">`;
-        matchedFiles.forEach(f => {
-          html += renderFileRow(f, true);
-        });
-        html += `</div>`;
-        contentArea.innerHTML = html;
-        return;
-      }
-
-      // Tampilan Normal: Folder (jika di root bucket) + File di folder aktif
       const foldersToShow = state.activeFolder ? [] : bucket.folders;
       const currentLocation = state.activeFolder || 'root';
       const filesToShow = bucket.files.filter(f => f.folder === currentLocation);
@@ -297,9 +324,8 @@
         return;
       }
 
-      html += `<div class="space-y-2">`;
+      let html = `<div class="space-y-2">`;
 
-      // Render Folder
       foldersToShow.forEach(folder => {
         const count = bucket.files.filter(f => f.folder === folder).length;
         html += `
@@ -314,13 +340,19 @@
         `;
       });
 
-      // Render File
       filesToShow.forEach(f => {
         html += renderFileRow(f, false);
       });
 
       html += `</div>`;
       contentArea.innerHTML = html;
+    }
+
+    function deleteFileFromBucket(bucketName, id) {
+      const targetBucket = state.buckets.find(b => b.name === bucketName);
+      if (!targetBucket) return;
+      targetBucket.files = targetBucket.files.filter(f => f.id !== id);
+      saveState();
     }
 
     function renderFileRow(f, showPath) {
