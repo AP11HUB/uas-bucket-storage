@@ -35,7 +35,7 @@
     <main class="flex-1 flex flex-col p-6 overflow-y-auto bg-white">
       <!-- Header Atas -->
       <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div class="flex items-center gap-2 text-base font-semibold text-[#136f50]" id="breadcrumb">
+        <div class="flex items-center flex-wrap gap-1.5 text-base font-semibold text-[#136f50]" id="breadcrumb">
           <span>Pilih atau buat bucket</span>
         </div>
 
@@ -94,6 +94,7 @@
   <div id="modalFolder" class="fixed inset-0 bg-black/40 hidden items-center justify-center z-50">
     <div class="bg-white rounded-lg p-5 w-96 shadow-lg">
       <h2 class="text-base font-bold mb-3">Buat Folder Baru</h2>
+      <p class="text-xs text-gray-500 mb-2">Lokasi: <span id="modalFolderLocation" class="font-semibold text-[#136f50]">-</span></p>
       <input type="text" id="inputFolderName" placeholder="contoh: Data_Mahasiswa"
         class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm mb-4 focus:outline-none focus:border-[#136f50]" />
       <div class="flex justify-end gap-2">
@@ -105,20 +106,57 @@
 
   <script>
     const defaultBuckets = [
-      { name: 'bucket-akademik', folders: ['Data_Mahasiswa', 'Data_Nilai', 'Kartu_Rencana_Studi', 'Transkrip_Nilai'], files: [] },
-      { name: 'bucket-dosen', folders: ['Data_Dosen', 'RPS', 'Materi_Pengajaran'], files: [] },
-      { name: 'bucket-materi', folders: ['Modul_Kuliah', 'Slide_Presentasi', 'Referensi'], files: [] },
-      { name: 'bucket-administrasi', folders: ['Surat_Menyurat', 'Keuangan', 'Inventaris'], files: [] },
-      { name: 'bucket-arsip', folders: ['Arsip_2025', 'Arsip_2026', 'SK_Akademik'], files: [] }
+      {
+        name: 'bucket-akademik',
+        folders: [
+          { path: 'Data_Mahasiswa' },
+          { path: 'Data_Nilai' },
+          { path: 'Data_Nilai/Kartu_Rencana_Studi' },
+          { path: 'Data_Nilai/Transkrip_Nilai' }
+        ],
+        files: []
+      },
+      {
+        name: 'bucket-dosen',
+        folders: [
+          { path: 'Data_Dosen' },
+          { path: 'RPS' },
+          { path: 'Materi_Pengajaran' }
+        ],
+        files: []
+      },
+      {
+        name: 'bucket-materi',
+        folders: [
+          { path: 'Modul_Kuliah' },
+          { path: 'Slide_Presentasi' },
+          { path: 'Referensi' }
+        ],
+        files: []
+      },
+      {
+        name: 'bucket-administrasi',
+        folders: [
+          { path: 'Surat_Menyurat' },
+          { path: 'Keuangan' },
+          { path: 'Inventaris' }
+        ],
+        files: []
+      },
+      {
+        name: 'bucket-arsip',
+        folders: [
+          { path: 'Arsip_2025' },
+          { path: 'Arsip_2026' },
+          { path: 'SK_Akademik' }
+        ],
+        files: []
+      }
     ];
 
-    let state = JSON.parse(localStorage.getItem('cloud_bucket_data')) || {
-      buckets: defaultBuckets,
-      activeBucket: 'bucket-akademik',
-      activeFolder: null
-    };
+    let state = JSON.parse(localStorage.getItem('cloud_bucket_data_v2'));
 
-    if (!Array.isArray(state.buckets) || state.buckets.length === 0) {
+    if (!state || !Array.isArray(state.buckets) || state.buckets.length === 0) {
       state = {
         buckets: defaultBuckets,
         activeBucket: 'bucket-akademik',
@@ -126,8 +164,14 @@
       };
     }
 
+    // Normalisasi struktur folder jika masih format string lama
+    state.buckets.forEach(b => {
+      b.folders = (b.folders || []).map(f => typeof f === 'string' ? { path: f } : f);
+      b.files = b.files || [];
+    });
+
     function saveState() {
-      localStorage.setItem('cloud_bucket_data', JSON.stringify(state));
+      localStorage.setItem('cloud_bucket_data_v2', JSON.stringify(state));
       renderAll();
     }
 
@@ -139,7 +183,22 @@
       return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
     }
 
+    function getParentPath(folderPath) {
+      if (!folderPath || !folderPath.includes('/')) return null;
+      return folderPath.split('/').slice(0, -1).join('/');
+    }
+
+    function getFolderBaseName(folderPath) {
+      const parts = folderPath.split('/');
+      return parts[parts.length - 1];
+    }
+
     function openModal(id) {
+      if (id === 'modalFolder') {
+        if (!state.activeBucket) return alert('Pilih bucket terlebih dahulu!');
+        const loc = state.activeFolder ? `${state.activeBucket}/${state.activeFolder}/` : `${state.activeBucket}/`;
+        document.getElementById('modalFolderLocation').innerText = loc;
+      }
       document.getElementById(id).classList.remove('hidden');
       document.getElementById(id).classList.add('flex');
     }
@@ -177,19 +236,25 @@
       saveState();
     }
 
-    function selectFolder(folderName) {
-      state.activeFolder = folderName;
+    function selectFolder(folderPath) {
+      state.activeFolder = folderPath;
       document.getElementById('searchInput').value = '';
       saveState();
     }
 
     function createFolder() {
       if (!state.activeBucket) return alert('Pilih bucket terlebih dahulu!');
-      const folderName = document.getElementById('inputFolderName').value.trim().replace(/\s+/g, '_');
-      if (!folderName) return alert('Nama folder tidak boleh kosong!');
+      const rawName = document.getElementById('inputFolderName').value.trim().replace(/[\/\\]+/g, '_').replace(/\s+/g, '_');
+      if (!rawName) return alert('Nama folder tidak boleh kosong!');
+
       const bucket = state.buckets.find(b => b.name === state.activeBucket);
-      if (bucket.folders.includes(folderName)) return alert('Folder sudah ada!');
-      bucket.folders.push(folderName);
+      const newPath = state.activeFolder ? `${state.activeFolder}/${rawName}` : rawName;
+
+      if (bucket.folders.some(f => f.path === newPath)) {
+        return alert('Folder dengan nama tersebut sudah ada di lokasi ini!');
+      }
+
+      bucket.folders.push({ path: newPath });
       document.getElementById('inputFolderName').value = '';
       closeModal('modalFolder');
       saveState();
@@ -226,6 +291,12 @@
       saveState();
     }
 
+    function countFolderItems(bucket, folderPath) {
+      const childFoldersCount = bucket.folders.filter(f => getParentPath(f.path) === folderPath).length;
+      const directFilesCount = bucket.files.filter(f => f.folder === folderPath).length;
+      return childFoldersCount + directFilesCount;
+    }
+
     function renderAll() {
       const bucketList = document.getElementById('bucketList');
       bucketList.innerHTML = '';
@@ -258,6 +329,7 @@
       const contentArea = document.getElementById('contentArea');
       const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
 
+      // Mode Pencarian Lintas Semua Bucket, Folder, & Subfolder
       if (keyword) {
         breadcrumb.innerHTML = `<span>Hasil Pencarian: "${keyword}"</span>`;
         dropTarget.innerText = bucket
@@ -268,13 +340,16 @@
         const matchedFiles = [];
 
         state.buckets.forEach(b => {
-          b.folders.forEach(folderName => {
-            if (folderName.toLowerCase().includes(keyword)) {
-              const itemCount = b.files.filter(f => f.folder === folderName).length;
+          b.folders.forEach(fld => {
+            const baseName = getFolderBaseName(fld.path);
+            if (baseName.toLowerCase().includes(keyword) || fld.path.toLowerCase().includes(keyword)) {
+              const parent = getParentPath(fld.path);
               matchedFolders.push({
-                name: folderName,
+                name: baseName,
+                path: fld.path,
                 bucketName: b.name,
-                itemCount
+                lokasi: parent ? `${b.name}/${parent}/` : `${b.name}/`,
+                itemCount: countFolderItems(b, fld.path)
               });
             }
           });
@@ -301,13 +376,13 @@
 
         matchedFolders.forEach(fld => {
           html += `
-            <div onclick="selectBucket('${fld.bucketName}'); setTimeout(() => selectFolder('${fld.name}'), 0);"
+            <div onclick="selectBucket('${fld.bucketName}'); setTimeout(() => selectFolder('${fld.path}'), 0);"
               class="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-md hover:border-[#136f50] cursor-pointer transition">
               <div class="flex items-center gap-3 min-w-0">
                 <span class="text-amber-500 text-lg">📁</span>
                 <div class="truncate">
                   <p class="text-sm font-medium text-gray-800 truncate">${fld.name}</p>
-                  <p class="text-xs text-gray-400">Folder • Lokasi: <strong>${fld.bucketName}/</strong></p>
+                  <p class="text-xs text-gray-400">Folder • Lokasi: <strong>${fld.lokasi}</strong></p>
                 </div>
               </div>
               <span class="text-xs text-gray-500 ml-3">${fld.itemCount} item</span>
@@ -345,19 +420,30 @@
         return;
       }
 
+      // Breadcrumb Multi-Level
       if (state.activeFolder) {
-        breadcrumb.innerHTML = `
-          <button onclick="selectFolder(null)" class="hover:underline">${bucket.name}</button>
-          <span class="text-gray-400">/</span>
-          <span>${state.activeFolder}</span>
-        `;
+        const parts = state.activeFolder.split('/');
+        let bcHtml = `<button onclick="selectFolder(null)" class="hover:underline">${bucket.name}</button>`;
+        let accPath = '';
+        parts.forEach((part, idx) => {
+          accPath = idx === 0 ? part : `${accPath}/${part}`;
+          bcHtml += `<span class="text-gray-400">/</span>`;
+          if (idx === parts.length - 1) {
+            bcHtml += `<span>${part}</span>`;
+          } else {
+            bcHtml += `<button onclick="selectFolder('${accPath}')" class="hover:underline">${part}</button>`;
+          }
+        });
+        breadcrumb.innerHTML = bcHtml;
         dropTarget.innerText = `${bucket.name}/${state.activeFolder}/`;
       } else {
         breadcrumb.innerHTML = `<span>${bucket.name}</span>`;
         dropTarget.innerText = `${bucket.name}/`;
       }
 
-      const foldersToShow = state.activeFolder ? [] : bucket.folders;
+      // Subfolder & File pada Lokasi Aktif
+      const currentParent = state.activeFolder || null;
+      const foldersToShow = bucket.folders.filter(f => getParentPath(f.path) === currentParent);
       const currentLocation = state.activeFolder || 'root';
       const filesToShow = bucket.files.filter(f => f.folder === currentLocation);
 
@@ -368,14 +454,15 @@
 
       let html = `<div class="space-y-2">`;
 
-      foldersToShow.forEach(folder => {
-        const count = bucket.files.filter(f => f.folder === folder).length;
+      foldersToShow.forEach(fld => {
+        const count = countFolderItems(bucket, fld.path);
+        const displayName = getFolderBaseName(fld.path);
         html += `
-          <div onclick="selectFolder('${folder}')"
+          <div onclick="selectFolder('${fld.path}')"
             class="flex items-center justify-between p-3 bg-white border border-gray-200 rounded-md hover:border-[#136f50] cursor-pointer transition">
             <div class="flex items-center gap-3">
               <span class="text-amber-500 text-lg">📁</span>
-              <span class="text-sm font-medium text-gray-800">${folder}</span>
+              <span class="text-sm font-medium text-gray-800">${displayName}</span>
             </div>
             <span class="text-xs text-gray-400">${count} item</span>
           </div>
